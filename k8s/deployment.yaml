@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bert-inference
+  namespace: bert-inference
+  labels:
+    app: bert-inference
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bert-inference
+  template:
+    metadata:
+      labels:
+        app: bert-inference
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      # Schedule on GPU nodes (label GPU nodes with: kubectl label node <node-name> nvidia.com/gpu.present=true)
+      nodeSelector:
+        nvidia.com/gpu.present: "true"
+
+      # Ensure pods don't get scheduled on nodes without GPUs
+      tolerations:
+        - key: "nvidia.com/gpu"
+          operator: "Exists"
+          effect: "NoSchedule"
+
+      containers:
+        - name: bert-inference
+          # Custom GPU image with BERT model baked in
+          image: your-registry/bert-inference:latest
+          imagePullPolicy: Always
+
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+
+          env:
+            - name: MODEL_PATH
+              value: "/models/bert-base-uncased/model.onnx"
+            - name: ONNX_EXECUTION_PROVIDER
+              value: "CUDAExecutionProvider"
+            - name: MAX_SEQUENCE_LENGTH
+              value: "512"
+
+          resources:
+            requests:
+              memory: "8Gi"
+              cpu: "2"
+              nvidia.com/gpu: "1"
+            limits:
+              memory: "12Gi"
+              cpu: "4"
+              nvidia.com/gpu: "1"
+
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 120
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 90
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 5
+
+        - name: tls-proxy
+          image: nginx:alpine
+          ports:
+            - name: https
+              containerPort: 443
+              protocol: TCP
+          volumeMounts:
+            - name: tls-certs
+              mountPath: /etc/nginx/ssl
+              readOnly: true
+            - name: nginx-conf
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+
+      volumes:
+        - name: tls-certs
+          secret:
+            secretName: bert-inference-tls
+        - name: nginx-conf
+          configMap:
+            name: tls-proxy-conf
+
+      # Graceful shutdown
+      terminationGracePeriodSeconds: 30

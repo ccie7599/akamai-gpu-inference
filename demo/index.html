@@ -1,0 +1,1416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mortgage Product Intelligence</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0d1117;
+            --bg-secondary: #161b22;
+            --bg-tertiary: #21262d;
+            --border-color: #30363d;
+            --text-primary: #e6edf3;
+            --text-secondary: #8b949e;
+            --accent-red: #e63946;
+            --accent-coral: #ff6b6b;
+            --accent-green: #3fb950;
+            --accent-blue: #58a6ff;
+            --accent-purple: #a371f7;
+            --accent-orange: #d29922;
+            --gradient-start: #e63946;
+            --gradient-end: #ff6b6b;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            line-height: 1.5;
+        }
+
+        .container { max-width: 1400px; margin: 0 auto; padding: 2rem; }
+
+        header {
+            text-align: center;
+            margin-bottom: 2rem;
+            padding-bottom: 1.5rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 600;
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 0.5rem;
+        }
+
+        .subtitle { color: var(--text-secondary); font-size: 1.1rem; }
+        .subtitle a { color: var(--accent-blue); text-decoration: none; }
+
+        /* Config panel */
+        .config-panel {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .config-row {
+            display: flex;
+            gap: 1rem;
+            align-items: flex-end;
+            flex-wrap: wrap;
+        }
+
+        .input-group { flex: 1; min-width: 250px; }
+
+        label {
+            display: block;
+            color: var(--text-secondary);
+            font-size: 0.875rem;
+            margin-bottom: 0.5rem;
+            font-weight: 500;
+        }
+
+        input[type="text"], input[type="number"], textarea {
+            width: 100%;
+            padding: 0.75rem 1rem;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 1rem;
+            font-family: inherit;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            resize: vertical;
+        }
+
+        input:focus, textarea:focus {
+            outline: none;
+            border-color: var(--accent-red);
+            box-shadow: 0 0 0 3px rgba(230, 57, 70, 0.15);
+        }
+
+        .btn {
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(230, 57, 70, 0.3);
+        }
+
+        .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+        .btn-secondary {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+        }
+
+        .btn-secondary:hover { background: var(--border-color); }
+
+        .connection-status {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+
+        .connection-status.connected { background: rgba(63, 185, 80, 0.15); color: var(--accent-green); }
+        .connection-status.disconnected { background: rgba(248, 81, 73, 0.15); color: var(--accent-coral); }
+        .connection-status.testing { background: rgba(210, 153, 34, 0.15); color: var(--accent-orange); }
+
+        .status-dot {
+            width: 8px; height: 8px; border-radius: 50%;
+            background: currentColor; display: inline-block;
+        }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            gap: 0;
+            margin-bottom: 1.5rem;
+            border-bottom: 2px solid var(--border-color);
+        }
+
+        .tab {
+            padding: 1rem 2rem;
+            cursor: pointer;
+            color: var(--text-secondary);
+            font-weight: 600;
+            font-size: 1rem;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -2px;
+            transition: all 0.2s;
+        }
+
+        .tab:hover { color: var(--text-primary); }
+
+        .tab.active {
+            color: var(--accent-red);
+            border-bottom-color: var(--accent-red);
+        }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* Input area */
+        .input-area {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .input-area textarea { min-height: 80px; }
+
+        .sample-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 1rem;
+        }
+
+        .chip {
+            padding: 0.5rem 0.75rem;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .chip:hover { border-color: var(--accent-red); color: var(--text-primary); }
+
+        .action-row {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+            margin-top: 1rem;
+        }
+
+        .latency-display {
+            margin-left: auto;
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+        }
+
+        .latency-display strong {
+            color: var(--accent-coral);
+            font-size: 1.1rem;
+        }
+
+        /* Results: product cards */
+        .results-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .product-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.25rem;
+            transition: border-color 0.2s;
+        }
+
+        .product-card.top-pick {
+            border-color: var(--accent-red);
+            box-shadow: 0 0 0 1px var(--accent-red);
+        }
+
+        .product-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 0.75rem;
+        }
+
+        .product-name {
+            font-weight: 700;
+            font-size: 1.1rem;
+        }
+
+        .product-badge {
+            padding: 0.2rem 0.6rem;
+            border-radius: 4px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .product-badge.top { background: var(--accent-red); color: white; }
+        .product-badge.alt { background: var(--bg-tertiary); color: var(--text-secondary); }
+
+        .confidence-bar {
+            height: 6px;
+            background: var(--bg-tertiary);
+            border-radius: 3px;
+            margin: 0.75rem 0;
+            overflow: hidden;
+        }
+
+        .confidence-fill {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 0.5s ease;
+        }
+
+        .confidence-text {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-bottom: 0.75rem;
+        }
+
+        .confidence-text strong {
+            color: var(--text-primary);
+            font-size: 1rem;
+        }
+
+        .product-details {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        .product-details .detail-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.3rem 0;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .product-details .detail-row:last-child { border-bottom: none; }
+
+        .highlights {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin-top: 0.75rem;
+        }
+
+        .highlight-tag {
+            padding: 0.2rem 0.5rem;
+            background: rgba(230, 57, 70, 0.1);
+            color: var(--accent-coral);
+            border-radius: 4px;
+            font-size: 0.7rem;
+            font-weight: 500;
+        }
+
+        /* Borrower match cards */
+        .match-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.25rem;
+            margin-bottom: 1rem;
+        }
+
+        .match-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.5rem;
+        }
+
+        .match-name { font-weight: 700; font-size: 1.05rem; }
+
+        .similarity-badge {
+            padding: 0.3rem 0.75rem;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 700;
+        }
+
+        .similarity-high { background: rgba(63, 185, 80, 0.15); color: var(--accent-green); }
+        .similarity-medium { background: rgba(210, 153, 34, 0.15); color: var(--accent-orange); }
+        .similarity-low { background: rgba(139, 148, 158, 0.15); color: var(--text-secondary); }
+
+        .match-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin: 0.5rem 0;
+        }
+
+        .match-meta span { display: flex; align-items: center; gap: 0.3rem; }
+
+        .match-description {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            line-height: 1.6;
+            margin: 0.75rem 0;
+            padding: 0.75rem;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+        }
+
+        .match-outcome {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--accent-green);
+        }
+
+        /* Stats bar */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .stat-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1rem;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.75rem;
+            font-weight: 700;
+            margin-bottom: 0.25rem;
+        }
+
+        .stat-label {
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .stat-value.classify { color: var(--accent-red); }
+        .stat-value.match { color: var(--accent-purple); }
+        .stat-value.success { color: var(--accent-green); }
+        .stat-value.latency { color: var(--accent-coral); }
+
+        /* Performance panel */
+        .perf-panel {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            overflow: hidden;
+            margin-top: 1.5rem;
+        }
+
+        .perf-header {
+            padding: 1rem 1.25rem;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+        }
+
+        .perf-header:hover { background: var(--bg-tertiary); }
+
+        .perf-body { padding: 1.25rem; }
+
+        .chart-container { position: relative; height: 250px; }
+
+        .placeholder {
+            text-align: center;
+            padding: 3rem 2rem;
+            color: var(--text-secondary);
+        }
+
+        .placeholder h3 { margin-bottom: 0.5rem; color: var(--text-primary); }
+
+        /* Edge Map */
+        #map {
+            height: 500px;
+            width: 100%;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+        }
+
+        .map-container {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid var(--border-color);
+        }
+
+        .map-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .map-header h3 { font-size: 1.1rem; font-weight: 600; }
+
+        .detect-btn {
+            padding: 0.5rem 1rem;
+            background: linear-gradient(135deg, #58a6ff, #a371f7);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .detect-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(88, 166, 255, 0.3); }
+        .detect-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+        .map-legend {
+            display: flex;
+            gap: 1.5rem;
+            margin-top: 1rem;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .map-legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+        }
+
+        .map-legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+
+        .map-legend-dot.user { background: #4FC3F7; }
+        .map-legend-dot.edge { background: #FF9800; }
+        .map-legend-dot.compute { background: #FF5252; }
+
+        .map-info {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+            margin-top: 1.5rem;
+        }
+
+        .location-card {
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            padding: 1rem;
+            border-left: 4px solid var(--accent-blue);
+        }
+
+        .location-card.edge-card { border-left-color: #FF9800; }
+        .location-card.compute-card { border-left-color: #FF5252; }
+
+        .location-label {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+            margin-bottom: 0.25rem;
+        }
+
+        .location-name {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+
+        .location-name.user-loc { color: #4FC3F7; }
+        .location-name.edge-loc { color: #FF9800; }
+        .location-name.compute-loc { color: #FF5252; }
+
+        .location-detail {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        .latency-breakdown {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-top: 1.5rem;
+            text-align: center;
+        }
+
+        .latency-breakdown h3 {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+
+        .latency-breakdown .hint {
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            margin-bottom: 1rem;
+        }
+
+        .breakdown-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1rem;
+        }
+
+        .breakdown-item { text-align: center; }
+
+        .breakdown-value {
+            font-size: 1.75rem;
+            font-weight: 700;
+        }
+
+        .breakdown-label {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-top: 0.25rem;
+        }
+
+        /* Leaflet custom markers */
+        .custom-marker { background: none !important; border: none !important; }
+
+        .marker-dot {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            position: relative;
+        }
+
+        .marker-dot.user { background: #4FC3F7; box-shadow: 0 0 12px rgba(79, 195, 247, 0.6); }
+        .marker-dot.edge { background: #FF9800; box-shadow: 0 0 12px rgba(255, 152, 0, 0.6); }
+        .marker-dot.compute { background: #FF5252; box-shadow: 0 0 12px rgba(255, 82, 82, 0.6); }
+
+        .marker-dot::after {
+            content: '';
+            position: absolute;
+            top: -4px; left: -4px;
+            width: 24px; height: 24px;
+            border-radius: 50%;
+            border: 2px solid currentColor;
+            opacity: 0.4;
+        }
+
+        .marker-dot.user::after { border-color: #4FC3F7; }
+        .marker-dot.edge::after { border-color: #FF9800; }
+        .marker-dot.compute::after { border-color: #FF5252; }
+
+        .marker-tooltip {
+            position: absolute;
+            top: -32px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            white-space: nowrap;
+            border: 1px solid var(--border-color);
+            pointer-events: none;
+        }
+
+        .latency-tag {
+            background: var(--bg-secondary);
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            border: 1px solid var(--border-color);
+            white-space: nowrap;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+        }
+
+        .latency-tag.user-edge { color: #4FC3F7; }
+        .latency-tag.edge-compute { color: #FF9800; }
+
+        @media (max-width: 768px) {
+            h1 { font-size: 1.8rem; }
+            .results-grid { grid-template-columns: 1fr; }
+            .tab { padding: 0.75rem 1rem; font-size: 0.9rem; }
+            .map-info { grid-template-columns: 1fr; }
+            .breakdown-grid { grid-template-columns: repeat(2, 1fr); }
+            #map { height: 350px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Mortgage Product Intelligence</h1>
+            <p class="subtitle">AI-Powered Personalization on <a href="#">Akamai Cloud Computing</a></p>
+        </header>
+
+        <!-- Connection config -->
+        <div class="config-panel">
+            <div class="config-row">
+                <div class="input-group">
+                    <label for="endpoint">Inference Endpoint</label>
+                    <input type="text" id="endpoint" placeholder="https://inference.example.com" value="https://inference.example.com">
+                </div>
+                <div style="display:flex; gap:0.75rem; align-items:flex-end;">
+                    <button class="btn btn-secondary" id="testConnection">Test Connection</button>
+                    <span class="connection-status disconnected" id="connectionStatus">
+                        <span class="status-dot"></span> Disconnected
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs">
+            <div class="tab active" data-tab="classify">Get Recommendations</div>
+            <div class="tab" data-tab="match">Find Similar Borrowers</div>
+            <div class="tab" data-tab="perf">Performance</div>
+            <div class="tab" data-tab="edgemap">Edge Map</div>
+        </div>
+
+        <!-- CLASSIFY TAB -->
+        <div class="tab-content active" id="tab-classify">
+            <div class="input-area">
+                <label for="classifyInput">Describe your homebuying situation</label>
+                <textarea id="classifyInput" rows="3" placeholder="e.g., First-time buyer, $75,000 income, credit score around 680, looking for a home in the Detroit suburbs with a small down payment..."></textarea>
+                <div class="sample-chips">
+                    <span style="color: var(--text-secondary); font-size: 0.8rem; margin-right: 0.25rem;">Try:</span>
+                    <span class="chip" data-target="classifyInput" data-text="First-time buyer, single, earning $65,000 as a teacher. Credit score 640 with student loans. Looking for a starter home around $180,000 near Detroit. Only have about $8,000 saved for down payment.">First-time buyer</span>
+                    <span class="chip" data-target="classifyInput" data-text="Army veteran, 10 years of service. Currently working as an electrician earning $72,000. Credit score 710. Looking for a family home around $250,000 in Grand Rapids. No down payment saved.">Military veteran</span>
+                    <span class="chip" data-target="classifyInput" data-text="Dual income household, both physicians, combined income $400,000. Excellent credit above 780. Looking for a luxury home around $1,000,000 in Bloomfield Hills. Have $200,000 for down payment.">High-income luxury</span>
+                    <span class="chip" data-target="classifyInput" data-text="Family of four, household income $55,000. Looking for an affordable home in rural northern Michigan around $150,000. Income is below the area median. Want a quiet small-town community.">Rural affordable</span>
+                </div>
+                <div class="action-row">
+                    <button class="btn btn-primary" id="classifyBtn">Get Recommendations</button>
+                    <span class="latency-display" id="classifyLatency"></span>
+                </div>
+            </div>
+
+            <div id="classifyResults">
+                <div class="placeholder">
+                    <h3>Describe your situation above</h3>
+                    <p>Our AI will analyze your profile and recommend the best mortgage products, ranked by fit.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- MATCH TAB -->
+        <div class="tab-content" id="tab-match">
+            <div class="input-area">
+                <label for="matchInput">Describe the borrower profile to match</label>
+                <textarea id="matchInput" rows="3" placeholder="e.g., Married couple, combined income $110,000, credit score 720, looking to upgrade from a starter condo to a 4-bedroom home around $350,000..."></textarea>
+                <div class="sample-chips">
+                    <span style="color: var(--text-secondary); font-size: 0.8rem; margin-right: 0.25rem;">Try:</span>
+                    <span class="chip" data-target="matchInput" data-text="Young married couple, combined income around $90,000. First-time buyers with credit scores in the low 600s. Looking for a family home around $200,000 in the Dearborn area. Limited savings for down payment.">Young couple, Dearborn</span>
+                    <span class="chip" data-target="matchInput" data-text="Single professional, software developer earning $125,000. Excellent credit score. Has substantial savings for down payment. Looking for a modern condo in downtown Detroit.">Tech professional</span>
+                    <span class="chip" data-target="matchInput" data-text="Retired military officer looking for a single-story home near the VA hospital. Pension and part-time consulting income around $80,000.">Retired veteran</span>
+                </div>
+                <div class="action-row">
+                    <button class="btn btn-primary" id="matchBtn">Find Similar Borrowers</button>
+                    <div style="display:flex; align-items:center; gap:1rem; margin-left:auto;">
+                        <label for="topK" style="margin:0; white-space:nowrap;">Top K:</label>
+                        <input type="number" id="topK" value="5" min="1" max="25" style="width:60px;">
+                        <span class="latency-display" id="matchLatency"></span>
+                    </div>
+                </div>
+            </div>
+
+            <div id="matchResults">
+                <div class="placeholder">
+                    <h3>Describe a borrower profile above</h3>
+                    <p>Our AI will find the most similar borrower profiles from our database and show their mortgage outcomes.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- PERFORMANCE TAB -->
+        <div class="tab-content" id="tab-perf">
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value classify" id="classifyCount">0</div>
+                    <div class="stat-label">Classifications</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value match" id="matchCount">0</div>
+                    <div class="stat-label">Profile Matches</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value latency" id="avgLatency">--</div>
+                    <div class="stat-label">Avg Latency</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value success" id="successRate">--</div>
+                    <div class="stat-label">Success Rate</div>
+                </div>
+            </div>
+
+            <div class="perf-panel">
+                <div class="perf-body">
+                    <div class="chart-container">
+                        <canvas id="latencyChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="perf-panel" style="margin-top:1rem;">
+                <div class="perf-header">
+                    <span style="font-weight:600;">Request Log</span>
+                    <span style="color:var(--text-secondary); font-size:0.85rem;" id="logCount">0 requests</span>
+                </div>
+                <div style="max-height:300px; overflow-y:auto; padding:0;" id="requestLog">
+                    <div style="padding:2rem; text-align:center; color:var(--text-secondary);">No requests yet.</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- EDGE MAP TAB -->
+        <div class="tab-content" id="tab-edgemap">
+            <div class="map-container">
+                <div class="map-header">
+                    <h3>Edge Network Topology</h3>
+                    <button class="detect-btn" id="detectLocationBtn">Detect My Location</button>
+                </div>
+                <div id="map"></div>
+                <div class="map-legend">
+                    <div class="map-legend-item">
+                        <div class="map-legend-dot user"></div>
+                        <span>Your Location</span>
+                    </div>
+                    <div class="map-legend-item">
+                        <div class="map-legend-dot edge"></div>
+                        <span>Akamai Edge Server</span>
+                    </div>
+                    <div class="map-legend-item">
+                        <div class="map-legend-dot compute"></div>
+                        <span>GPU Compute (us-ord)</span>
+                    </div>
+                </div>
+                <div class="map-info">
+                    <div class="location-card">
+                        <div class="location-label">Your Location</div>
+                        <div class="location-name user-loc" id="userLocName">Click "Detect My Location"</div>
+                        <div class="location-detail" id="userLocDetail">Browser Geolocation API (opt-in)</div>
+                    </div>
+                    <div class="location-card edge-card">
+                        <div class="location-label">Akamai Edge Server</div>
+                        <div class="location-name edge-loc" id="edgeLocName">Detecting...</div>
+                        <div class="location-detail" id="edgeLocDetail">Nearest Akamai CDN POP</div>
+                    </div>
+                    <div class="location-card compute-card">
+                        <div class="location-label">GPU Compute</div>
+                        <div class="location-name compute-loc">Chicago, IL</div>
+                        <div class="location-detail">LKE us-ord &middot; RTX 4000 &middot; BERT ONNX</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="latency-breakdown">
+                <h3>Network Path Latency</h3>
+                <div class="hint">Send a query on the Recommendations or Borrowers tab to measure latency</div>
+                <div class="breakdown-grid">
+                    <div class="breakdown-item">
+                        <div class="breakdown-value" style="color:#4FC3F7;" id="legUserEdge">--</div>
+                        <div class="breakdown-label">User &rarr; Edge</div>
+                    </div>
+                    <div class="breakdown-item">
+                        <div class="breakdown-value" style="color:#FF9800;" id="legEdgeCompute">--</div>
+                        <div class="breakdown-label">Edge &rarr; Compute</div>
+                    </div>
+                    <div class="breakdown-item">
+                        <div class="breakdown-value" style="color:#a371f7;" id="legServerProc">--</div>
+                        <div class="breakdown-label">GPU Inference</div>
+                    </div>
+                    <div class="breakdown-item">
+                        <div class="breakdown-value" style="color:#3fb950;" id="legTotal">--</div>
+                        <div class="breakdown-label">Total Round Trip</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // State
+        let isConnected = false;
+        let requestHistory = [];
+        let latencyData = { classify: [], match: [], labels: [] };
+        const MAX_POINTS = 60;
+
+        // Chart
+        const ctx = document.getElementById('latencyChart').getContext('2d');
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    {
+                        label: 'Classify',
+                        data: [],
+                        borderColor: '#e63946',
+                        backgroundColor: 'rgba(230, 57, 70, 0.1)',
+                        fill: true, tension: 0.3, pointRadius: 2
+                    },
+                    {
+                        label: 'Match',
+                        data: [],
+                        borderColor: '#a371f7',
+                        backgroundColor: 'rgba(163, 113, 247, 0.1)',
+                        fill: true, tension: 0.3, pointRadius: 2
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { intersect: false, mode: 'index' },
+                plugins: {
+                    legend: { labels: { color: '#8b949e' } },
+                    tooltip: {
+                        backgroundColor: '#21262d',
+                        titleColor: '#e6edf3',
+                        bodyColor: '#8b949e',
+                        borderColor: '#30363d',
+                        borderWidth: 1,
+                        callbacks: {
+                            label: ctx => ctx.dataset.label + ': ' + (ctx.raw !== null ? ctx.raw.toFixed(1) + ' ms' : 'N/A')
+                        }
+                    }
+                },
+                scales: {
+                    x: { grid: { color: 'rgba(48,54,61,0.5)' }, ticks: { color: '#8b949e', maxTicksLimit: 10 } },
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: 'rgba(48,54,61,0.5)' },
+                        ticks: { color: '#8b949e', callback: v => v + ' ms' }
+                    }
+                }
+            }
+        });
+
+        // DOM
+        const endpointInput = document.getElementById('endpoint');
+        const connStatus = document.getElementById('connectionStatus');
+
+        function getEndpoint() { return endpointInput.value.replace(/\/$/, ''); }
+
+        function setConnStatus(status, msg) {
+            connStatus.className = `connection-status ${status}`;
+            connStatus.innerHTML = `<span class="status-dot"></span> ${msg}`;
+            isConnected = status === 'connected';
+        }
+
+        // Tabs — handler registered at bottom of script (includes edge map init)
+
+        // Chips
+        document.querySelectorAll('.chip').forEach(chip => {
+            chip.addEventListener('click', () => {
+                const target = document.getElementById(chip.dataset.target);
+                target.value = chip.dataset.text;
+                target.focus();
+            });
+        });
+
+        // Test connection
+        document.getElementById('testConnection').addEventListener('click', async () => {
+            setConnStatus('testing', 'Testing...');
+            try {
+                const r = await fetch(`${getEndpoint()}/health`);
+                if (r.ok) {
+                    const d = await r.json();
+                    setConnStatus(d.status === 'healthy' ? 'connected' : 'disconnected',
+                        d.status === 'healthy' ? 'Connected' : 'Unhealthy');
+                } else {
+                    setConnStatus('disconnected', `Error ${r.status}`);
+                }
+            } catch (e) {
+                setConnStatus('disconnected', 'Connection Failed');
+            }
+        });
+
+        // Classify
+        document.getElementById('classifyBtn').addEventListener('click', async () => {
+            const text = document.getElementById('classifyInput').value.trim();
+            if (!text) return;
+
+            const btn = document.getElementById('classifyBtn');
+            btn.disabled = true;
+            btn.textContent = 'Analyzing...';
+
+            const start = performance.now();
+            try {
+                const r = await fetch(`${getEndpoint()}/v1/classify`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text })
+                });
+                const elapsed = performance.now() - start;
+
+                if (r.ok) {
+                    const data = await r.json();
+                    renderClassifyResults(data);
+                    document.getElementById('classifyLatency').innerHTML =
+                        `<strong>${data.latency_ms.toFixed(1)} ms</strong> server &middot; ${elapsed.toFixed(0)} ms round-trip`;
+                    recordRequest('classify', elapsed, data.latency_ms, true, text);
+                    if (!isConnected) setConnStatus('connected', 'Connected');
+                } else {
+                    document.getElementById('classifyResults').innerHTML =
+                        `<div class="placeholder"><h3>Error ${r.status}</h3><p>${await r.text()}</p></div>`;
+                    recordRequest('classify', elapsed, 0, false, text);
+                }
+            } catch (e) {
+                document.getElementById('classifyResults').innerHTML =
+                    `<div class="placeholder"><h3>Connection Failed</h3><p>${e.message}</p></div>`;
+                recordRequest('classify', performance.now() - start, 0, false, text);
+            }
+            btn.disabled = false;
+            btn.textContent = 'Get Recommendations';
+        });
+
+        function renderClassifyResults(data) {
+            const container = document.getElementById('classifyResults');
+            container.innerHTML = '<div class="results-grid">' +
+                data.recommendations.map((rec, i) => {
+                    const pct = (rec.confidence * 100).toFixed(1);
+                    const color = i === 0 ? 'var(--accent-red)' :
+                                  i === 1 ? 'var(--accent-coral)' :
+                                  'var(--text-secondary)';
+                    return `
+                    <div class="product-card ${i === 0 ? 'top-pick' : ''}">
+                        <div class="product-card-header">
+                            <span class="product-name">${rec.product}</span>
+                            <span class="product-badge ${i === 0 ? 'top' : 'alt'}">${i === 0 ? 'Best Fit' : '#' + (i+1)}</span>
+                        </div>
+                        <div class="confidence-text">Confidence: <strong>${pct}%</strong></div>
+                        <div class="confidence-bar">
+                            <div class="confidence-fill" style="width:${pct}%; background:${color};"></div>
+                        </div>
+                        <div class="product-details">
+                            <div class="detail-row"><span>Min Credit Score</span><span>${rec.min_credit_score}</span></div>
+                            <div class="detail-row"><span>Min Down Payment</span><span>${rec.min_down_payment_pct}%</span></div>
+                        </div>
+                        <div class="highlights">
+                            ${rec.highlights.map(h => `<span class="highlight-tag">${h}</span>`).join('')}
+                        </div>
+                    </div>`;
+                }).join('') +
+                '</div>';
+        }
+
+        // Match
+        document.getElementById('matchBtn').addEventListener('click', async () => {
+            const text = document.getElementById('matchInput').value.trim();
+            if (!text) return;
+
+            const topK = parseInt(document.getElementById('topK').value) || 5;
+            const btn = document.getElementById('matchBtn');
+            btn.disabled = true;
+            btn.textContent = 'Searching...';
+
+            const start = performance.now();
+            try {
+                const r = await fetch(`${getEndpoint()}/v1/match`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text, top_k: topK })
+                });
+                const elapsed = performance.now() - start;
+
+                if (r.ok) {
+                    const data = await r.json();
+                    renderMatchResults(data);
+                    document.getElementById('matchLatency').innerHTML =
+                        `<strong>${data.latency_ms.toFixed(1)} ms</strong> server &middot; ${elapsed.toFixed(0)} ms round-trip`;
+                    recordRequest('match', elapsed, data.latency_ms, true, text);
+                    if (!isConnected) setConnStatus('connected', 'Connected');
+                } else {
+                    document.getElementById('matchResults').innerHTML =
+                        `<div class="placeholder"><h3>Error ${r.status}</h3><p>${await r.text()}</p></div>`;
+                    recordRequest('match', elapsed, 0, false, text);
+                }
+            } catch (e) {
+                document.getElementById('matchResults').innerHTML =
+                    `<div class="placeholder"><h3>Connection Failed</h3><p>${e.message}</p></div>`;
+                recordRequest('match', performance.now() - start, 0, false, text);
+            }
+            btn.disabled = false;
+            btn.textContent = 'Find Similar Borrowers';
+        });
+
+        function renderMatchResults(data) {
+            const container = document.getElementById('matchResults');
+            container.innerHTML = data.matches.map((m, i) => {
+                const simPct = (m.similarity * 100).toFixed(1);
+                const simClass = m.similarity > 0.85 ? 'high' : m.similarity > 0.7 ? 'medium' : 'low';
+                const p = m.profile;
+                return `
+                <div class="match-card">
+                    <div class="match-card-header">
+                        <span class="match-name">${p.name}</span>
+                        <span class="similarity-badge similarity-${simClass}">${simPct}% match</span>
+                    </div>
+                    <div class="match-meta">
+                        <span>${p.mortgage_product}</span>
+                        <span>$${p.loan_amount.toLocaleString()}</span>
+                        <span>${p.rate}% rate</span>
+                        <span>${p.term_years}yr</span>
+                        <span>${p.location}</span>
+                    </div>
+                    <div class="match-description">${p.description}</div>
+                    <div class="match-outcome">${p.outcome}</div>
+                </div>`;
+            }).join('');
+        }
+
+        // Performance tracking
+        function recordRequest(type, httpMs, serverMs, success, text) {
+            const entry = { type, httpMs, serverMs, success, text, time: new Date() };
+            requestHistory.unshift(entry);
+            if (requestHistory.length > 200) requestHistory.pop();
+
+            // Chart
+            const label = entry.time.toLocaleTimeString('en-US', { hour12: false, hour:'2-digit', minute:'2-digit', second:'2-digit' });
+            latencyData.labels.push(label);
+            latencyData.classify.push(type === 'classify' && success ? serverMs : null);
+            latencyData.match.push(type === 'match' && success ? serverMs : null);
+            if (latencyData.labels.length > MAX_POINTS) {
+                latencyData.labels.shift();
+                latencyData.classify.shift();
+                latencyData.match.shift();
+            }
+            chart.data.labels = latencyData.labels;
+            chart.data.datasets[0].data = latencyData.classify;
+            chart.data.datasets[1].data = latencyData.match;
+            chart.update('none');
+
+            // Stats
+            const classifyReqs = requestHistory.filter(r => r.type === 'classify');
+            const matchReqs = requestHistory.filter(r => r.type === 'match');
+            const successReqs = requestHistory.filter(r => r.success);
+            document.getElementById('classifyCount').textContent = classifyReqs.length;
+            document.getElementById('matchCount').textContent = matchReqs.length;
+
+            if (successReqs.length > 0) {
+                const avg = successReqs.reduce((s, r) => s + r.serverMs, 0) / successReqs.length;
+                document.getElementById('avgLatency').textContent = avg.toFixed(1) + ' ms';
+            }
+
+            const total = requestHistory.length;
+            const successPct = total > 0 ? ((successReqs.length / total) * 100).toFixed(0) : '--';
+            document.getElementById('successRate').textContent = successPct === '--' ? '--' : successPct + '%';
+
+            // Log
+            renderLog();
+
+            // Update edge map latency breakdown
+            if (success && typeof updateMapLatency === 'function') {
+                updateMapLatency(httpMs, serverMs);
+            }
+        }
+
+        function renderLog() {
+            const log = document.getElementById('requestLog');
+            if (requestHistory.length === 0) {
+                log.innerHTML = '<div style="padding:2rem; text-align:center; color:var(--text-secondary);">No requests yet.</div>';
+                return;
+            }
+            log.innerHTML = requestHistory.slice(0, 50).map(r => {
+                const typeColor = r.type === 'classify' ? 'var(--accent-red)' : 'var(--accent-purple)';
+                const statusColor = r.success ? 'var(--accent-green)' : 'var(--accent-coral)';
+                const time = r.time.toLocaleTimeString('en-US', { hour12:false, hour:'2-digit', minute:'2-digit', second:'2-digit' });
+                return `<div style="padding:0.6rem 1.25rem; border-bottom:1px solid var(--border-color); display:flex; gap:1rem; align-items:center; font-size:0.85rem;">
+                    <span style="width:8px; height:8px; border-radius:50%; background:${statusColor}; flex-shrink:0;"></span>
+                    <span style="color:${typeColor}; font-weight:600; width:60px; flex-shrink:0;">${r.type}</span>
+                    <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-secondary);" title="${r.text}">${r.text}</span>
+                    <span style="color:var(--accent-coral); font-weight:600; flex-shrink:0;">${r.serverMs.toFixed(1)} ms</span>
+                    <span style="color:var(--text-secondary); flex-shrink:0; font-size:0.75rem;">${time}</span>
+                </div>`;
+            }).join('');
+            document.getElementById('logCount').textContent = `${requestHistory.length} requests`;
+        }
+
+        // Auto-test on load
+        if (endpointInput.value) {
+            setTimeout(() => document.getElementById('testConnection').click(), 500);
+        }
+
+        // ========================
+        // Edge Map
+        // ========================
+        const computeCoords = { lat: 41.8781, lng: -87.6298 };
+        let userCoords = null;
+        let edgeCoords = null;
+        let edgeMap = null;
+        let mapMarkers = {};
+        let mapLines = [];
+        let mapLatencyTags = [];
+        let mapInitialized = false;
+
+        function initEdgeMap() {
+            if (mapInitialized) return;
+            edgeMap = L.map('map', { center: [39.8283, -98.5795], zoom: 4, zoomControl: true });
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '\u00a9 OSM \u00a9 CARTO',
+                subdomains: 'abcd',
+                maxZoom: 19
+            }).addTo(edgeMap);
+
+            // Add compute marker immediately
+            addMapMarker('compute', computeCoords.lat, computeCoords.lng, 'Chicago, IL');
+            mapInitialized = true;
+
+            // Detect edge server
+            detectEdgeServer();
+        }
+
+        function createMarkerIcon(type, label) {
+            return L.divIcon({
+                className: 'custom-marker',
+                html: '<div class="marker-dot ' + type + '"><div class="marker-tooltip">' + label + '</div></div>',
+                iconSize: [16, 16],
+                iconAnchor: [8, 8]
+            });
+        }
+
+        function addMapMarker(type, lat, lng, label) {
+            if (mapMarkers[type]) edgeMap.removeLayer(mapMarkers[type]);
+            mapMarkers[type] = L.marker([lat, lng], { icon: createMarkerIcon(type, label) }).addTo(edgeMap);
+        }
+
+        function clearMapLines() {
+            mapLines.forEach(l => edgeMap.removeLayer(l));
+            mapLatencyTags.forEach(l => edgeMap.removeLayer(l));
+            mapLines = [];
+            mapLatencyTags = [];
+        }
+
+        function drawMapPath() {
+            if (!edgeMap) return;
+            clearMapLines();
+
+            const points = [];
+            if (userCoords) points.push([userCoords.lat, userCoords.lng]);
+            if (edgeCoords) points.push([edgeCoords.lat, edgeCoords.lng]);
+            points.push([computeCoords.lat, computeCoords.lng]);
+
+            if (userCoords && edgeCoords) {
+                mapLines.push(L.polyline(
+                    [[userCoords.lat, userCoords.lng], [edgeCoords.lat, edgeCoords.lng]],
+                    { color: '#4FC3F7', weight: 2, opacity: 0.7, dashArray: '8, 6' }
+                ).addTo(edgeMap));
+                mapLines.push(L.polyline(
+                    [[edgeCoords.lat, edgeCoords.lng], [computeCoords.lat, computeCoords.lng]],
+                    { color: '#FF9800', weight: 2, opacity: 0.7, dashArray: '8, 6' }
+                ).addTo(edgeMap));
+            } else if (userCoords) {
+                mapLines.push(L.polyline(
+                    [[userCoords.lat, userCoords.lng], [computeCoords.lat, computeCoords.lng]],
+                    { color: '#a371f7', weight: 2, opacity: 0.7, dashArray: '8, 6' }
+                ).addTo(edgeMap));
+            }
+
+            if (points.length >= 2) {
+                edgeMap.fitBounds(points, { padding: [60, 60] });
+            }
+        }
+
+        function haversineKm(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2)**2 +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon/2)**2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function addLatencyTag(latlng, text, cssClass) {
+            const tag = L.marker(latlng, {
+                icon: L.divIcon({
+                    className: '',
+                    html: '<div class="latency-tag ' + cssClass + '">' + text + '</div>',
+                    iconSize: [80, 20],
+                    iconAnchor: [40, 10]
+                })
+            }).addTo(edgeMap);
+            mapLatencyTags.push(tag);
+        }
+
+        function updateMapLatency(httpMs, serverMs) {
+            if (!mapInitialized) return;
+            const networkRtt = Math.max(0, httpMs - serverMs);
+
+            document.getElementById('legServerProc').textContent = serverMs.toFixed(1) + ' ms';
+            document.getElementById('legTotal').textContent = httpMs.toFixed(0) + ' ms';
+
+            // Remove old latency tags
+            mapLatencyTags.forEach(l => edgeMap.removeLayer(l));
+            mapLatencyTags = [];
+
+            if (userCoords && edgeCoords) {
+                const dUE = haversineKm(userCoords.lat, userCoords.lng, edgeCoords.lat, edgeCoords.lng);
+                const dEC = haversineKm(edgeCoords.lat, edgeCoords.lng, computeCoords.lat, computeCoords.lng);
+                const totalDist = dUE + dEC;
+
+                const userEdgeMs = totalDist > 0 ? (networkRtt / 2) * (dUE / totalDist) : networkRtt / 4;
+                const edgeComputeMs = totalDist > 0 ? (networkRtt / 2) * (dEC / totalDist) : networkRtt / 4;
+
+                document.getElementById('legUserEdge').textContent = userEdgeMs.toFixed(1) + ' ms';
+                document.getElementById('legEdgeCompute').textContent = edgeComputeMs.toFixed(1) + ' ms';
+
+                addLatencyTag(
+                    [(userCoords.lat + edgeCoords.lat) / 2, (userCoords.lng + edgeCoords.lng) / 2],
+                    '~' + userEdgeMs.toFixed(0) + ' ms', 'user-edge'
+                );
+                addLatencyTag(
+                    [(edgeCoords.lat + computeCoords.lat) / 2, (edgeCoords.lng + computeCoords.lng) / 2],
+                    '~' + edgeComputeMs.toFixed(0) + ' ms', 'edge-compute'
+                );
+            } else {
+                document.getElementById('legUserEdge').textContent = 'N/A';
+                document.getElementById('legEdgeCompute').textContent = 'N/A';
+            }
+        }
+
+        async function detectEdgeServer() {
+            try {
+                const hostname = new URL(getEndpoint()).hostname;
+                const dnsResp = await fetch(
+                    'https://cloudflare-dns.com/dns-query?name=' + encodeURIComponent(hostname) + '&type=A',
+                    { headers: { 'Accept': 'application/dns-json' } }
+                );
+                const dns = await dnsResp.json();
+                // Walk the answer chain to find an A record
+                const aRecord = (dns.Answer || []).find(r => r.type === 1);
+                if (!aRecord) {
+                    document.getElementById('edgeLocName').textContent = 'No edge detected';
+                    document.getElementById('edgeLocDetail').textContent = 'DNS resolution returned no A record';
+                    return;
+                }
+                const edgeIp = aRecord.data;
+
+                // Geolocate the edge IP
+                const geoResp = await fetch('https://ipapi.co/' + edgeIp + '/json/');
+                const geo = await geoResp.json();
+                if (geo.error) {
+                    document.getElementById('edgeLocName').textContent = edgeIp;
+                    document.getElementById('edgeLocDetail').textContent = 'Geolocation unavailable';
+                    return;
+                }
+
+                edgeCoords = { lat: geo.latitude, lng: geo.longitude };
+                const cityName = [geo.city, geo.region].filter(Boolean).join(', ');
+                document.getElementById('edgeLocName').textContent = cityName || edgeIp;
+                document.getElementById('edgeLocDetail').textContent =
+                    (geo.org || 'Akamai CDN') + ' \u00b7 ' + edgeIp;
+
+                addMapMarker('edge', edgeCoords.lat, edgeCoords.lng, cityName || 'Akamai Edge');
+                drawMapPath();
+            } catch (e) {
+                console.error('Edge detection failed:', e);
+                document.getElementById('edgeLocName').textContent = 'Detection failed';
+                document.getElementById('edgeLocDetail').textContent = e.message;
+            }
+        }
+
+        async function getUserLocation() {
+            const btn = document.getElementById('detectLocationBtn');
+            btn.disabled = true;
+            btn.textContent = 'Detecting...';
+
+            if (!('geolocation' in navigator)) {
+                document.getElementById('userLocName').textContent = 'Not supported';
+                document.getElementById('userLocDetail').textContent = 'Browser does not support Geolocation API';
+                btn.disabled = false;
+                btn.textContent = 'Detect My Location';
+                return;
+            }
+
+            try {
+                const pos = await new Promise((resolve, reject) => {
+                    navigator.geolocation.getCurrentPosition(resolve, reject, {
+                        enableHighAccuracy: false, timeout: 10000
+                    });
+                });
+
+                userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                let cityName = userCoords.lat.toFixed(2) + '\u00b0N, ' + Math.abs(userCoords.lng).toFixed(2) + '\u00b0W';
+
+                // Reverse geocode
+                try {
+                    const r = await fetch(
+                        'https://nominatim.openstreetmap.org/reverse?lat=' + userCoords.lat +
+                        '&lon=' + userCoords.lng + '&format=json'
+                    );
+                    const data = await r.json();
+                    const city = data.address.city || data.address.town || data.address.village || '';
+                    const state = data.address.state || '';
+                    if (city) cityName = [city, state].filter(Boolean).join(', ');
+                } catch (e) { /* reverse geocode failed, use coords */ }
+
+                document.getElementById('userLocName').textContent = cityName;
+                document.getElementById('userLocDetail').textContent =
+                    userCoords.lat.toFixed(4) + ', ' + userCoords.lng.toFixed(4);
+
+                addMapMarker('user', userCoords.lat, userCoords.lng, cityName);
+                drawMapPath();
+                btn.textContent = 'Location Detected';
+            } catch (e) {
+                document.getElementById('userLocName').textContent = 'Access denied';
+                document.getElementById('userLocDetail').textContent = 'Enable location access to see your position';
+                btn.disabled = false;
+                btn.textContent = 'Detect My Location';
+            }
+        }
+
+        // Detect My Location button
+        document.getElementById('detectLocationBtn').addEventListener('click', getUserLocation);
+
+        // Initialize map when Edge Map tab is first shown
+        const origTabHandler = function() {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            this.classList.add('active');
+            document.getElementById('tab-' + this.dataset.tab).classList.add('active');
+            if (this.dataset.tab === 'edgemap') {
+                initEdgeMap();
+                setTimeout(() => { if (edgeMap) edgeMap.invalidateSize(); }, 100);
+            }
+        };
+        document.querySelectorAll('.tab').forEach(tab => {
+            // Remove old listeners by replacing node
+            const newTab = tab.cloneNode(true);
+            tab.parentNode.replaceChild(newTab, tab);
+            newTab.addEventListener('click', origTabHandler);
+        });
+    </script>
+</body>
+</html>
